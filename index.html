@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10131f">
+<title>비밀번호 금고</title>
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#22201c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="비밀번호">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2310131f'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle'%3E🔐%3C/text%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#10131f;--panel:#1a1f31;--panel2:#232a42;--line:#303857;--text:#f2f4ff;--sub:#9aa3c0;--accent:#6c7cff;--danger:#e5484d;--ok:#3fb68b}
+html,body{height:100%}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic",sans-serif;background:radial-gradient(900px 600px at 80% -10%,#2a3260 0,transparent 60%),var(--bg);color:var(--text)}
+#app{max-width:540px;margin:0 auto;height:100dvh;display:flex;flex-direction:column;padding:calc(14px + env(safe-area-inset-top)) 16px calc(10px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+h1{font-size:24px;margin:0;letter-spacing:-.5px}
+#status{color:var(--sub);font-size:13px;margin-top:4px}
+#hint{color:var(--sub);font-size:12px;margin:10px 2px 0}
+.icon-btn{position:relative;width:44px;height:44px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:21px;cursor:pointer;flex:none}
+.icon-btn .dot{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--danger);display:none}
+#grid{flex:1;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(7,1fr);gap:10px;margin-top:12px;min-height:0}
+.cell{position:relative;border-radius:18px;border:1px solid var(--line);background:linear-gradient(160deg,var(--panel2),var(--panel));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:6px 4px;cursor:pointer;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;transition:transform .12s,border-color .12s,background .2s}
+.cell.empty{border-style:dashed;background:rgba(255,255,255,.02);color:var(--sub)}
+.cell.empty .plus{font-size:26px;font-weight:300;line-height:1}
+.cell.empty .empty-label{font-size:11px}
+.cell:active{transform:scale(.96)}
+.cell.drop-target{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+.cell.overdue{background:linear-gradient(160deg,#7a1f24,#4a1216);border-color:#a83238}
+.tile{width:min(46px,9.5dvh);height:min(46px,9.5dvh);border-radius:13px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none}
+.tile img{width:78%;height:78%;object-fit:contain}
+.tile .letter{font-size:22px;font-weight:700;color:#39406b}
+.cell .label{font-size:11px;color:var(--text);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.cell .badge{position:absolute;top:5px;right:5px;background:var(--danger);color:#fff;font-size:9px;font-weight:700;padding:2px 6px;border-radius:99px;pointer-events:none}
+.cell.drag-src{opacity:.35}
+@media (max-height:640px){.cell .label,.cell .empty-label{display:none}h1{font-size:20px}#hint{display:none}}
+#trashBar{display:flex;flex-direction:column;align-items:center;gap:2px;padding-top:10px}
+#trashBtn{width:62px;height:62px;border-radius:50%;border:1px solid var(--line);background:var(--panel);font-size:27px;cursor:pointer;color:var(--text);transition:transform .15s,background .15s;position:relative}
+#trashBtn.hot{background:var(--danger);transform:scale(1.18)}
+#trashBtn .count{position:absolute;top:-4px;right:-4px;background:var(--accent);color:#fff;font-size:11px;font-weight:700;min-width:20px;height:20px;border-radius:99px;display:none;align-items:center;justify-content:center;padding:0 5px}
+#trashBar span{font-size:11px;color:var(--sub)}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div><h1>🔐 비밀번호 금고</h1><div id="status">불러오는 중…</div></div>
+    <button class="icon-btn" id="settingsBtn" aria-label="설정">⚙️<span class="dot" id="settingsDot"></span></button>
+  </header>
+  <p id="hint">아이콘을 누르면 지문 확인 후 열립니다 · 길게 눌러 드래그하면 이동, 휴지통에 놓으면 삭제됩니다</p>
+  <main id="grid"></main>
+  <div id="trashBar">
+    <button id="trashBtn" aria-label="임시 보관함">🗑️<span class="count" id="trashCount"></span></button>
+    <span>임시 보관함 (30일)</span>
+  </div>
+</div>
+<style>
+#overlay{position:fixed;inset:0;background:rgba(5,7,14,.66);backdrop-filter:blur(3px);display:none;align-items:flex-end;justify-content:center;z-index:40}
+#overlay.show{display:flex}
+#sheet{background:var(--panel);width:100%;max-width:540px;max-height:92dvh;overflow-y:auto;border-radius:24px 24px 0 0;border:1px solid var(--line);border-bottom:none;padding:22px 20px calc(20px + env(safe-area-inset-bottom));animation:up .22s ease}
+@keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+#sheet h2{margin:0 0 4px;font-size:20px;word-break:break-all}
+#sheet .sub{color:var(--sub);font-size:13px;margin:0 0 16px;line-height:1.55}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:13px;color:var(--sub);margin-bottom:6px}
+.field input{width:100%;padding:13px 14px;border-radius:13px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px;outline:none}
+.field input:focus{border-color:var(--accent)}
+.btn{display:block;width:100%;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:16px;font-weight:600;cursor:pointer;margin-top:10px;text-align:center;text-decoration:none}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.danger{background:transparent;border-color:var(--danger);color:#ff8589}
+.btn:active{transform:scale(.98)}
+.row{display:flex;gap:8px}.row .btn{flex:1}
+.cred{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.cred .k{font-size:12px;color:var(--sub);margin-bottom:4px}
+.cred .v{display:flex;align-items:center;gap:8px;font-size:16px;word-break:break-all}
+.cred .v span{flex:1;font-family:ui-monospace,Menlo,monospace}
+.mini{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:9px;padding:6px 10px;font-size:13px;cursor:pointer;flex:none}
+.warn{background:rgba(229,72,77,.14);border:1px solid var(--danger);color:#ffb3b6;border-radius:13px;padding:11px 13px;font-size:13px;line-height:1.5;margin-bottom:14px}
+.note{background:rgba(108,124,255,.12);border:1px solid var(--line);border-radius:13px;padding:11px 13px;font-size:13px;line-height:1.6;color:#c6ccf5;margin-bottom:14px}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.setrow .t{font-size:15px;font-weight:600}.setrow .d{font-size:12px;color:var(--sub);margin-top:3px;line-height:1.5}
+.setrow input[type=number]{width:86px;padding:10px;border-radius:11px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px;text-align:center}
+.trash-item{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.trash-item .tile{width:42px;height:42px;border-radius:11px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
+.trash-item .tile img{width:78%;height:78%;object-fit:contain}
+.trash-item .info{flex:1;min-width:0}.trash-item .info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trash-item .info small{color:var(--sub)}
+#busy{position:fixed;inset:0;background:rgba(5,7,14,.72);display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:60;text-align:center;padding:24px}
+#busy.show{display:flex}
+#busy .fp{font-size:64px;animation:pulse 1.1s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:.75}50%{transform:scale(1.14);opacity:1}}
+#busy p{margin:0;font-size:16px;line-height:1.6}
+#toast{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(16px);background:#2b3352;color:#fff;padding:12px 18px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:70;max-width:92vw;text-align:center;box-shadow:0 8px 28px rgba(0,0,0,.45)}
+#toast.show{opacity:1;transform:translateX(-50%)}
+.drag-clone{position:fixed;z-index:80;pointer-events:none;transform:translate(-50%,-50%) scale(1.12);filter:drop-shadow(0 14px 24px rgba(0,0,0,.5))}
+</style>
+<div id="overlay"><div id="sheet"></div></div>
+<div id="busy"><div class="fp">🫆</div><p id="busyText"></p></div>
+<div id="toast"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), SLOTS=28, DAY=86400000;
+let entries=[], trash=[], meta=null, settings={cycleDays:90};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const rand=n=>crypto.getRandomValues(new Uint8Array(n));
+const fmtDate=t=>new Date(t).toLocaleString("ko-KR",{year:"numeric",month:"long",day:"numeric",hour:"2-digit",minute:"2-digit"});
+let toastTimer;
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),2800)}
+function busy(m){$("#busyText").innerHTML=m;$("#busy").classList.add("show")}
+function unbusy(){$("#busy").classList.remove("show")}
+function openSheet(html){$("#sheet").innerHTML=html;$("#overlay").classList.add("show")}
+function closeSheet(){$("#overlay").classList.remove("show");$("#sheet").innerHTML=""}
+$("#overlay").addEventListener("click",e=>{if(e.target.id==="overlay")closeSheet()});
+</script>
+<script>
+/* ---------- 로컬 DB (IndexedDB) ---------- */
+let db;
+function openDB(){return new Promise((res,rej)=>{
+  const r=indexedDB.open("password-vault",1);
+  r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore("entries",{keyPath:"id"});d.createObjectStore("trash",{keyPath:"id"});d.createObjectStore("kv",{keyPath:"key"})};
+  r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>rej(r.error);
+})}
+function tx(store,mode,fn){return new Promise((res,rej)=>{
+  const t=db.transaction(store,mode),s=t.objectStore(store);let out;
+  const req=fn(s);if(req)req.onsuccess=()=>out=req.result;
+  t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);
+})}
+const dbAll=s=>tx(s,"readonly",o=>o.getAll());
+const dbPut=(s,v)=>tx(s,"readwrite",o=>o.put(v));
+const dbDel=(s,k)=>tx(s,"readwrite",o=>o.delete(k));
+const dbClear=s=>tx(s,"readwrite",o=>o.clear());
+async function loadAll(){
+  entries=await dbAll("entries");trash=await dbAll("trash");
+  const kv=await dbAll("kv");
+  meta=(kv.find(x=>x.key==="meta")||{}).value||null;
+  settings=(kv.find(x=>x.key==="settings")||{}).value||{cycleDays:90};
+  const cutoff=Date.now()-30*DAY, expired=trash.filter(t=>t.deletedAt<cutoff);
+  for(const t of expired)await dbDel("trash",t.id);
+  if(expired.length)trash=trash.filter(t=>t.deletedAt>=cutoff);
+}
+const saveMeta=()=>dbPut("kv",{key:"meta",value:meta});
+const saveSettings=()=>dbPut("kv",{key:"settings",value:settings});
+const bySlot=s=>entries.find(e=>e.slot===s);
+const isOverdue=e=>Date.now()>e.pwUpdatedAt+settings.cycleDays*DAY;
+</script>
+<script>
+/* ---------- 암호화 (AES-256-GCM) ---------- */
+async function keyFromPRF(prfBytes){
+  const base=await crypto.subtle.importKey("raw",prfBytes,"HKDF",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt:new TextEncoder().encode("password-vault-v1"),info:new TextEncoder().encode("vault-key")},
+    base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+async function keyFromPassword(pw,salt){
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:310000,hash:"SHA-256"},
+    base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+async function encryptJSON(key,obj){
+  const iv=rand(12);
+  const data=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(obj)));
+  return{iv:b64(iv),data:b64(data)};
+}
+async function decryptJSON(key,enc){
+  const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(enc.iv)},key,unb64(enc.data));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+/* ---------- 지문 (WebAuthn + PRF 확장) ---------- */
+function assertWebAuthn(){
+  if(!window.PublicKeyCredential)throw new Error("이 브라우저는 지문 인증(WebAuthn)을 지원하지 않아요.");
+  if(!window.isSecureContext)throw new Error("지문 인증은 HTTPS 주소에서만 동작해요. GitHub Pages 주소로 접속해 주세요.");
+}
+async function createCredential(){
+  assertWebAuthn();
+  const cred=await navigator.credentials.create({publicKey:{
+    challenge:rand(32),
+    rp:{name:"비밀번호 금고",id:location.hostname},
+    user:{id:rand(16),name:"vault-user",displayName:"비밀번호 금고 사용자"},
+    pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],
+    authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required",residentKey:"preferred"},
+    timeout:120000,attestation:"none",
+    extensions:{prf:{}}
+  }});
+  if(!cred)throw new Error("지문 등록이 취소됐어요.");
+  const ext=cred.getClientExtensionResults();
+  return{credentialId:b64(cred.rawId),prfEnabled:ext&&ext.prf?ext.prf.enabled:undefined};
+}
+async function authenticate(credentialId,salt,withPRF){
+  assertWebAuthn();
+  const opts={challenge:rand(32),rpId:location.hostname,timeout:120000,userVerification:"required",
+    allowCredentials:[{type:"public-key",id:unb64(credentialId)}]};
+  if(withPRF)opts.extensions={prf:{eval:{first:salt}}};
+  const cred=await navigator.credentials.get({publicKey:opts});
+  if(!cred)throw new Error("지문 인증이 취소됐어요.");
+  if(!withPRF)return null;
+  const ext=cred.getClientExtensionResults();
+  const first=ext&&ext.prf&&ext.prf.results&&ext.prf.results.first;
+  if(!first)throw new Error("PRF_UNSUPPORTED");
+  return new Uint8Array(first);
+}
+</script>
+<script>
+/* ---------- 마스터 비밀번호 입력 (PRF 미지원 기기용) ---------- */
+function askPassword(title,desc,confirm){
+  return new Promise((resolve,reject)=>{
+    openSheet(`<h2>${esc(title)}</h2><p class="sub">${esc(desc)}</p>
+      <div class="field"><label>마스터 비밀번호</label><input type="password" id="mp1" autocomplete="current-password"></div>
+      ${confirm?`<div class="field"><label>한 번 더 입력</label><input type="password" id="mp2" autocomplete="new-password"></div>`:""}
+      <button class="btn primary" id="mpOk">확인</button>
+      <button class="btn" id="mpCancel">취소</button>`);
+    setTimeout(()=>$("#mp1").focus(),80);
+    $("#mpCancel").onclick=()=>{closeSheet();reject(new Error("취소됐어요."))};
+    $("#mpOk").onclick=()=>{
+      const v=$("#mp1").value;
+      if(v.length<8)return toast("8자 이상 입력해 주세요.");
+      if(confirm&&v!==$("#mp2").value)return toast("두 비밀번호가 서로 달라요.");
+      closeSheet();resolve(v);
+    };
+  });
+}
+/* ---------- 잠금 해제: 지문으로 암호화 키 복원 ---------- */
+async function unlockKey(reason){
+  if(!meta)throw new Error("먼저 설정에서 지문을 등록해 주세요.");
+  if(meta.mode==="prf"){
+    busy(`지문을 입력해 주세요.<br><small>${esc(reason||"")}</small>`);
+    try{
+      const prf=await authenticate(meta.credentialId,unb64(meta.salt),true);
+      const key=await keyFromPRF(prf);
+      const check=await decryptJSON(key,meta.verifier).catch(()=>null);
+      if(!check||check.check!=="vault-ok")throw new Error("등록된 지문과 일치하지 않아요.");
+      return key;
+    }finally{unbusy()}
+  }
+  busy("지문을 입력해 주세요.");
+  try{await authenticate(meta.credentialId,null,false)}finally{unbusy()}
+  const pw=await askPassword("마스터 비밀번호 입력","이 기기는 지문 키 암호화(PRF)를 지원하지 않아, 마스터 비밀번호로 복호화합니다.");
+  const key=await keyFromPassword(pw,unb64(meta.salt));
+  const check=await decryptJSON(key,meta.verifier).catch(()=>null);
+  if(!check||check.check!=="vault-ok")throw new Error("마스터 비밀번호가 틀렸어요.");
+  return key;
+}
+</script>
+<script>
+/* ---------- 지문 등록 / 재등록 ---------- */
+async function registerFingerprint(){
+  const isRe=!!meta;
+  let plainEntries=null,plainTrash=null;
+  if(isRe&&(entries.length||trash.length)){
+    const oldKey=await unlockKey("재등록 전에 기존 지문으로 기록을 복호화합니다.");
+    plainEntries=[];plainTrash=[];
+    for(const e of entries)plainEntries.push({e,plain:await decryptJSON(oldKey,e.enc)});
+    for(const t of trash)plainTrash.push({e:t,plain:await decryptJSON(oldKey,t.enc)});
+  }
+  busy("새 지문을 등록해 주세요.<br><small>기기 화면의 안내를 따라 주세요.</small>");
+  let created;
+  try{created=await createCredential()}finally{unbusy()}
+  const salt=rand(32);
+  let mode="prf",key=null;
+  if(created.prfEnabled!==false){
+    busy("등록한 지문을 한 번 더 입력해 주세요.<br><small>암호화 키를 만드는 단계예요.</small>");
+    try{
+      const prf=await authenticate(created.credentialId,salt,true);
+      key=await keyFromPRF(prf);
+    }catch(err){
+      if(err.message!=="PRF_UNSUPPORTED")throw err;
+      mode="password";
+    }finally{unbusy()}
+  }else mode="password";
+  if(mode==="password"){
+    toast("이 기기는 지문 키 암호화를 지원하지 않아 마스터 비밀번호를 함께 씁니다.");
+    const pw=await askPassword("마스터 비밀번호 설정",
+      "이 기기는 지문으로 암호화 키를 만들 수 없어(PRF 미지원), 아이디·비밀번호는 마스터 비밀번호로 암호화하고 지문은 잠금 해제 확인에 씁니다. 잊으면 기록을 복구할 수 없어요.",true);
+    key=await keyFromPassword(pw,salt);
+  }
+  const newMeta={mode,credentialId:created.credentialId,salt:b64(salt),
+    verifier:await encryptJSON(key,{check:"vault-ok"}),registeredAt:Date.now()};
+  if(plainEntries){
+    const reEnc=[];
+    for(const{ e,plain}of plainEntries)reEnc.push(["entries",e,await encryptJSON(key,plain)]);
+    for(const{ e,plain}of plainTrash)reEnc.push(["trash",e,await encryptJSON(key,plain)]);
+    for(const[store,e,enc]of reEnc){e.enc=enc;await dbPut(store,e)}
+  }
+  meta=newMeta;await saveMeta();render();
+  toast(isRe?"지문이 재등록됐고 기록도 새 지문으로 다시 암호화됐어요.":"지문이 등록됐어요. 이제 + 버튼으로 기록을 추가하세요.");
+}
+async function guard(fn){try{await fn()}catch(err){
+  unbusy();
+  if(err&&err.name==="NotAllowedError")toast("지문 인증이 취소됐거나 시간이 지났어요.");
+  else toast(err&&err.message?err.message:"문제가 생겼어요.");
+}}
+</script>
+<script>
+/* ---------- 화면 그리기 ---------- */
+function iconHTML(host){
+  const letter=esc((host.replace(/^www\./,"")[0]||"?").toUpperCase());
+  return `<div class="tile"><img alt="" src="https://${esc(host)}/apple-touch-icon.png"
+    onerror="if(!this.dataset.step){this.dataset.step=1;this.src='https://${esc(host)}/favicon.ico'}else{this.outerHTML='<span class=letter>${letter}</span>'}"></div>`;
+}
+function render(){
+  const grid=$("#grid");grid.innerHTML="";
+  for(let slot=0;slot<SLOTS;slot++){
+    const e=bySlot(slot),cell=document.createElement("div");
+    cell.className="cell"+(e?"":" empty")+(e&&isOverdue(e)?" overdue":"");
+    cell.dataset.slot=slot;
+    if(e){
+      cell.innerHTML=`${isOverdue(e)?'<span class="badge">변경 필요</span>':""}
+        ${iconHTML(e.host)}<div class="label">${esc(e.host.replace(/^www\./,""))}</div>`;
+      cell.setAttribute("role","button");cell.setAttribute("aria-label",e.host+" 열기");
+    }else{
+      cell.innerHTML=`<div class="plus">+</div><div class="empty-label">추가</div>`;
+      cell.setAttribute("aria-label","비밀번호 추가");
+    }
+    grid.appendChild(cell);
+  }
+  const overdueCount=entries.filter(isOverdue).length;
+  $("#status").textContent=!meta?"⚠️ 설정에서 지문을 먼저 등록해 주세요"
+    :`${entries.length}개 보관 중 · 🔒 지문으로 암호화됨${overdueCount?` · ⚠️ 변경 주기 지난 ${overdueCount}개`:""}`;
+  $("#settingsDot").style.display=meta?"none":"block";
+  const tc=$("#trashCount");
+  tc.textContent=trash.length;tc.style.display=trash.length?"flex":"none";
+}
+function normalizeURL(raw){
+  let s=raw.trim();if(!s)throw new Error("웹사이트 주소를 입력해 주세요.");
+  if(!/^https?:\/\//i.test(s))s="https://"+s;
+  const u=new URL(s);
+  if(!u.hostname.includes("."))throw new Error("웹사이트 주소를 확인해 주세요.");
+  return{url:u.href,host:u.hostname};
+}
+async function copyText(t,label){
+  try{await navigator.clipboard.writeText(t);toast(label+" 복사됐어요.")}
+  catch{toast("복사에 실패했어요. 길게 눌러 직접 복사해 주세요.")}
+}
+</script>
+<script>
+/* ---------- 추가 / 수정 폼 ---------- */
+function entryForm({title,sub,url="",username="",password="",saveLabel}){
+  return new Promise(resolve=>{
+    openSheet(`<h2>${esc(title)}</h2><p class="sub">${esc(sub)}</p>
+      <div class="field"><label>웹사이트 주소</label>
+        <input id="fUrl" type="url" inputmode="url" placeholder="예: naver.com" value="${esc(url)}" autocomplete="off"></div>
+      <div class="field"><label>아이디</label>
+        <input id="fId" type="text" placeholder="아이디 입력" value="${esc(username)}" autocomplete="off"></div>
+      <div class="field"><label>비밀번호</label>
+        <input id="fPw" type="password" placeholder="비밀번호 입력" value="${esc(password)}" autocomplete="current-password"></div>
+      <button class="btn primary" id="fSave">${esc(saveLabel)}</button>
+      <button class="btn" id="fCancel">취소</button>`);
+    setTimeout(()=>$("#fUrl").focus(),80);
+    $("#fCancel").onclick=()=>{closeSheet();resolve(null)};
+    $("#fSave").onclick=()=>{
+      const v={url:$("#fUrl").value,username:$("#fId").value.trim(),password:$("#fPw").value};
+      if(!v.username)return toast("아이디를 입력해 주세요.");
+      if(!v.password)return toast("비밀번호를 입력해 주세요.");
+      try{Object.assign(v,normalizeURL(v.url))}catch(e){return toast(e.message)}
+      resolve(v);
+    };
+  });
+}
+function setupPrompt(){
+  openSheet(`<h2>먼저 지문을 등록해 주세요</h2>
+    <p class="sub">아이디와 비밀번호는 지문으로 만든 암호화 키로 잠가 이 기기의 로컬 DB에만 저장됩니다.
+    서버로 전송되지 않아요. 등록할 때 지문을 두 번 입력합니다.</p>
+    <button class="btn primary" id="setupGo">🫆 지문 등록하기</button>
+    <button class="btn" id="setupCancel">나중에 하기</button>`);
+  $("#setupCancel").onclick=closeSheet;
+  $("#setupGo").onclick=()=>guard(async()=>{closeSheet();await registerFingerprint()});
+}
+async function addEntry(slot){
+  if(!meta)return setupPrompt();
+  let prefill={};
+  while(true){
+    const v=await entryForm({title:"비밀번호 추가",
+      sub:"저장할 때 지문을 입력하면 아이디·비밀번호가 암호화되어 로컬 DB에 저장됩니다.",
+      ...prefill,saveLabel:"🫆 지문으로 암호화해 저장"});
+    if(!v)return;
+    prefill=v;
+    let key;
+    try{key=await unlockKey("새 기록을 암호화합니다.")}
+    catch(err){toast(err.name==="NotAllowedError"?"지문 인증이 취소됐어요. 다시 시도해 주세요.":err.message);continue}
+    const now=Date.now();
+    const entry={id:crypto.randomUUID(),slot,url:v.url,host:v.host,
+      enc:await encryptJSON(key,{username:v.username,password:v.password}),
+      createdAt:now,updatedAt:now,pwUpdatedAt:now};
+    await dbPut("entries",entry);entries.push(entry);
+    closeSheet();render();toast(v.host+" 기록이 암호화되어 저장됐어요.");
+    return;
+  }
+}
+</script>
+<script>
+/* ---------- 상세 보기 / 수정 ---------- */
+async function openEntry(entry){
+  const key=await unlockKey(entry.host+" 기록을 복호화합니다.");
+  let plain=await decryptJSON(key,entry.enc);
+  const showDetail=()=>{
+    const ageDays=Math.floor((Date.now()-entry.pwUpdatedAt)/DAY);
+    openSheet(`
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px">${iconHTML(entry.host)}
+        <h2 style="margin:0">${esc(entry.host)}</h2></div>
+      <p class="sub">최근 업데이트: ${fmtDate(entry.updatedAt)}<br>
+        비밀번호 변경: ${fmtDate(entry.pwUpdatedAt)} (${ageDays}일 전)</p>
+      ${isOverdue(entry)?`<div class="warn">⚠️ 설정한 변경 주기(${settings.cycleDays}일)가 지났어요. 비밀번호를 바꿔 주세요.</div>`:""}
+      <div class="cred"><div class="k">아이디</div>
+        <div class="v"><span>${esc(plain.username)}</span><button class="mini" id="copyId">복사</button></div></div>
+      <div class="cred"><div class="k">비밀번호</div>
+        <div class="v"><span id="pwText">••••••••</span>
+          <button class="mini" id="togglePw">보기</button><button class="mini" id="copyPw">복사</button></div></div>
+      <a class="btn" href="${esc(entry.url)}" target="_blank" rel="noopener noreferrer">↗ 사이트로 바로가기</a>
+      <button class="btn primary" id="editBtn">수정</button>
+      <button class="btn" id="closeBtn">닫기</button>`);
+    let shown=false;
+    $("#togglePw").onclick=()=>{shown=!shown;$("#pwText").textContent=shown?plain.password:"••••••••";$("#togglePw").textContent=shown?"숨기기":"보기"};
+    $("#copyId").onclick=()=>copyText(plain.username,"아이디가");
+    $("#copyPw").onclick=()=>copyText(plain.password,"비밀번호가");
+    $("#closeBtn").onclick=()=>{plain=null;closeSheet()};
+    $("#editBtn").onclick=()=>guard(async()=>{
+      const v=await entryForm({title:"기록 수정",sub:"비밀번호를 바꾸면 변경 주기가 오늘부터 다시 계산됩니다.",
+        url:entry.url,username:plain.username,password:plain.password,saveLabel:"수정 저장"});
+      if(!v)return showDetail();
+      const now=Date.now();
+      if(v.password!==plain.password)entry.pwUpdatedAt=now;
+      entry.url=v.url;entry.host=v.host;entry.updatedAt=now;
+      entry.enc=await encryptJSON(key,{username:v.username,password:v.password});
+      await dbPut("entries",entry);
+      plain={username:v.username,password:v.password};
+      render();showDetail();toast("수정됐어요.");
+    });
+  };
+  showDetail();
+}
+</script>
+<script>
+/* ---------- 설정 ---------- */
+function openSettings(){
+  openSheet(`<h2>⚙️ 설정</h2><p class="sub">기록은 이 브라우저의 로컬 DB에만 저장됩니다.</p>
+    <div class="setrow"><div><div class="t">비밀번호 변경 주기</div>
+      <div class="d">이 기간이 지나면 칸 배경이 빨간색으로 바뀝니다.</div></div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <input type="number" id="cycleInput" min="1" max="3650" value="${settings.cycleDays}"><span>일</span></div></div>
+    <div class="setrow"><div><div class="t">지문 ${meta?"재등록":"등록"}</div>
+      <div class="d">${meta?`등록됨 (${fmtDate(meta.registeredAt)})${meta.mode==="password"?" · 마스터 비밀번호 병행":""}. 재등록하면 기존 기록을 새 지문으로 다시 암호화합니다.`:"아직 등록되지 않았어요."}</div></div>
+      <button class="mini" id="fpBtn">${meta?"재등록":"등록"}</button></div>
+    <div class="setrow"><div><div class="t">임시 보관함</div>
+      <div class="d">삭제한 기록 ${trash.length}개 · 30일 뒤 영구 삭제</div></div>
+      <button class="mini" id="trashOpenBtn">열기</button></div>
+    <div class="setrow"><div><div class="t">암호화 백업</div>
+      <div class="d">브라우저 데이터를 지우면 기록도 사라져요. 백업 파일을 보관해 두세요. 복원은 같은 기기·같은 주소에서만 됩니다.</div></div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <button class="mini" id="exportBtn">내보내기</button>
+        <button class="mini" id="importBtn">가져오기</button></div></div>
+    <input type="file" id="importFile" accept="application/json" hidden>
+    <div class="note">🔒 아이디·비밀번호는 지문으로 만든 키로 암호화되어 저장되며, 키 자체는 저장되지 않습니다.
+      사이트 주소는 아이콘 표시를 위해 암호화되지 않아요. 지문을 쓸 수 없게 되면 기록을 복구할 수 없으니 백업을 권합니다.</div>
+    <button class="btn primary" id="cycleSave">변경 주기 저장</button>
+    <button class="btn" id="settingsClose">닫기</button>
+    <button class="btn danger" id="resetBtn">금고 초기화 (모든 기록 삭제)</button>`);
+  $("#settingsClose").onclick=closeSheet;
+  $("#cycleSave").onclick=()=>guard(async()=>{
+    const v=parseInt($("#cycleInput").value,10);
+    if(!v||v<1||v>3650)return toast("1~3650일 사이로 입력해 주세요.");
+    settings.cycleDays=v;await saveSettings();render();closeSheet();
+    toast("변경 주기가 "+v+"일로 설정됐어요.");
+  });
+  $("#fpBtn").onclick=()=>guard(async()=>{closeSheet();await registerFingerprint()});
+  $("#trashOpenBtn").onclick=openTrash;
+  $("#exportBtn").onclick=exportBackup;
+  $("#importBtn").onclick=()=>$("#importFile").click();
+  $("#importFile").onchange=e=>guard(()=>importBackup(e.target.files[0]));
+  $("#resetBtn").onclick=()=>guard(async()=>{
+    if(!confirm("모든 기록과 지문 등록이 삭제됩니다. 되돌릴 수 없어요. 계속할까요?"))return;
+    if(!confirm("정말 초기화할까요?"))return;
+    await dbClear("entries");await dbClear("trash");await dbClear("kv");
+    entries=[];trash=[];meta=null;settings={cycleDays:90};
+    render();closeSheet();toast("금고가 초기화됐어요.");
+  });
+}
+function exportBackup(){
+  const blob=new Blob([JSON.stringify({app:"password-vault",version:1,exportedAt:Date.now(),meta,settings,entries,trash},null,2)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download="password-vault-backup.json";a.click();URL.revokeObjectURL(a.href);
+  toast("암호화된 백업 파일이 저장됐어요.");
+}
+async function importBackup(file){
+  if(!file)return;
+  const data=JSON.parse(await file.text());
+  if(data.app!=="password-vault"||!Array.isArray(data.entries))throw new Error("올바른 백업 파일이 아니에요.");
+  if(!confirm("현재 기록을 백업 파일 내용으로 교체할까요?"))return;
+  await dbClear("entries");await dbClear("trash");
+  for(const e of data.entries)await dbPut("entries",e);
+  for(const t of data.trash||[])await dbPut("trash",t);
+  meta=data.meta||null;settings=data.settings||{cycleDays:90};
+  await saveMeta();await saveSettings();
+  await loadAll();render();closeSheet();toast("백업을 가져왔어요.");
+}
+</script>
+<script>
+/* ---------- 임시 보관함 ---------- */
+async function moveToTrash(entry){
+  entries=entries.filter(e=>e.id!==entry.id);
+  const t={...entry,deletedAt:Date.now()};
+  trash.push(t);
+  await dbDel("entries",entry.id);await dbPut("trash",t);
+  render();toast(entry.host+" 기록이 임시 보관함으로 이동했어요. (30일 보관)");
+}
+function openTrash(){
+  const items=[...trash].sort((a,b)=>b.deletedAt-a.deletedAt);
+  openSheet(`<h2>🗑️ 임시 보관함</h2>
+    <p class="sub">삭제한 기록은 30일간 보관된 뒤 자동으로 영구 삭제됩니다.</p>
+    ${items.length?items.map(t=>{
+      const remain=Math.max(0,30-Math.floor((Date.now()-t.deletedAt)/DAY));
+      return `<div class="trash-item">${iconHTML(t.host)}
+        <div class="info"><b>${esc(t.host)}</b>
+        <small>${fmtDate(t.deletedAt)} 삭제 · ${remain}일 뒤 영구 삭제</small></div>
+        <button class="mini" data-restore="${t.id}">복원</button>
+        <button class="mini" data-purge="${t.id}" style="color:#ff8589">영구 삭제</button></div>`;
+    }).join(""):'<p class="sub">보관함이 비어 있어요.</p>'}
+    <button class="btn" id="trashClose">닫기</button>`);
+  $("#trashClose").onclick=closeSheet;
+  document.querySelectorAll("[data-restore]").forEach(b=>b.onclick=()=>guard(async()=>{
+    const t=trash.find(x=>x.id===b.dataset.restore);if(!t)return;
+    let slot=!bySlot(t.slot)?t.slot:-1;
+    if(slot<0)for(let s=0;s<SLOTS;s++)if(!bySlot(s)){slot=s;break}
+    if(slot<0)return toast("빈 칸이 없어 복원할 수 없어요. 먼저 칸을 비워 주세요.");
+    const{deletedAt,...entry}=t;entry.slot=slot;
+    trash=trash.filter(x=>x.id!==t.id);entries.push(entry);
+    await dbDel("trash",t.id);await dbPut("entries",entry);
+    render();openTrash();toast(t.host+" 기록이 복원됐어요.");
+  }));
+  document.querySelectorAll("[data-purge]").forEach(b=>b.onclick=()=>guard(async()=>{
+    const t=trash.find(x=>x.id===b.dataset.purge);if(!t)return;
+    if(!confirm(t.host+" 기록을 영구 삭제할까요? 되돌릴 수 없어요."))return;
+    trash=trash.filter(x=>x.id!==t.id);await dbDel("trash",t.id);
+    render();openTrash();toast("영구 삭제됐어요.");
+  }));
+}
+</script>
+<script>
+/* ---------- 클릭 + 길게 눌러 드래그 ---------- */
+let suppressClick=false;
+$("#grid").addEventListener("click",e=>{
+  if(suppressClick){suppressClick=false;return}
+  const cell=e.target.closest(".cell");if(!cell)return;
+  const slot=+cell.dataset.slot,entry=bySlot(slot);
+  guard(async()=>{entry?await openEntry(entry):await addEntry(slot)});
+});
+$("#grid").addEventListener("contextmenu",e=>e.preventDefault());
+let drag=null;
+$("#grid").addEventListener("pointerdown",e=>{
+  const cell=e.target.closest(".cell");if(!cell)return;
+  const entry=bySlot(+cell.dataset.slot);if(!entry)return;
+  const startX=e.clientX,startY=e.clientY;
+  const timer=setTimeout(()=>{
+    drag={entry,cell,clone:null,targetSlot:null,overTrash:false};
+    cell.classList.add("drag-src");
+    const clone=cell.cloneNode(true);
+    clone.classList.add("drag-clone");clone.classList.remove("drag-src");
+    const r=cell.getBoundingClientRect();
+    clone.style.width=r.width+"px";clone.style.height=r.height+"px";
+    clone.style.left=e.clientX+"px";clone.style.top=e.clientY+"px";
+    document.body.appendChild(clone);drag.clone=clone;
+    if(navigator.vibrate)navigator.vibrate(30);
+  },450);
+  const cancel=()=>clearTimeout(timer);
+  const move=ev=>{if(!drag&&Math.hypot(ev.clientX-startX,ev.clientY-startY)>12)cancel()};
+  const up=()=>{cancel();removeEventListener("pointermove",move);removeEventListener("pointerup",up);removeEventListener("pointercancel",up)};
+  addEventListener("pointermove",move);
+  addEventListener("pointerup",up);addEventListener("pointercancel",up);
+});
+addEventListener("pointermove",e=>{
+  if(!drag)return;
+  drag.clone.style.left=e.clientX+"px";drag.clone.style.top=e.clientY+"px";
+  const tr=$("#trashBtn").getBoundingClientRect();
+  drag.overTrash=e.clientX>tr.left-14&&e.clientX<tr.right+14&&e.clientY>tr.top-14&&e.clientY<tr.bottom+14;
+  $("#trashBtn").classList.toggle("hot",drag.overTrash);
+  drag.targetSlot=null;
+  document.querySelectorAll(".cell").forEach(c=>{
+    const r=c.getBoundingClientRect();
+    const hit=e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
+    c.classList.toggle("drop-target",hit&&+c.dataset.slot!==drag.entry.slot);
+    if(hit)drag.targetSlot=+c.dataset.slot;
+  });
+},{passive:true});
+addEventListener("pointerup",()=>{
+  if(!drag)return;
+  const{entry,clone,targetSlot,overTrash}=drag;drag=null;
+  clone.remove();$("#trashBtn").classList.remove("hot");
+  document.querySelectorAll(".cell").forEach(c=>c.classList.remove("drop-target","drag-src"));
+  suppressClick=true;setTimeout(()=>suppressClick=false,350);
+  guard(async()=>{
+    if(overTrash)return moveToTrash(entry);
+    if(targetSlot===null||targetSlot===entry.slot)return;
+    const other=bySlot(targetSlot),from=entry.slot;
+    entry.slot=targetSlot;await dbPut("entries",entry);
+    if(other){other.slot=from;await dbPut("entries",other)}
+    render();
+    toast(other?"두 아이콘의 위치를 바꿨어요.":"아이콘을 이동했어요.");
+  });
+});
+$("#settingsBtn").onclick=openSettings;
+$("#trashBtn").onclick=openTrash;
+/* ---------- 시작 ---------- */
+(async()=>{
+  try{await openDB();await loadAll();render();
+    if(!meta)setTimeout(setupPrompt,400);
+  }catch(err){$("#status").textContent="로컬 DB를 열지 못했어요: "+err.message}
+})();
+</script>
+</body>
+</html>
